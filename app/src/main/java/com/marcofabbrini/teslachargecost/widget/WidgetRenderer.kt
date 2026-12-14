@@ -43,10 +43,10 @@ object WidgetRenderer {
     }
     private fun tesla(ctx: Context): Typeface = runCatching { ctx.resources.getFont(R.font.tesla_title) }.getOrNull() ?: font(ctx, true)
     internal fun font(ctx: Context, bold: Boolean): Typeface =
-        runCatching { ctx.resources.getFont(if (bold) R.font.rajdhani_bold else R.font.rajdhani_semibold) }.getOrNull()
+        runCatching { ctx.resources.getFont(if (bold) R.font.encode_sans_expanded_semibold else R.font.encode_sans_expanded_regular) }.getOrNull()
             ?: Typeface.create("sans-serif-condensed", if (bold) Typeface.BOLD else Typeface.NORMAL)
 
-    /** Colore della carica: tinta dal rosso (0%) al verde (100%), come sul sito */
+    /** Conversione HSL -> colore (h in gradi, s e l da 0 a 1) */
     fun hsl(h: Float, s: Float, l: Float): Int {
         val c = (1 - kotlin.math.abs(2 * l - 1)) * s
         val hp = (h % 360) / 60f
@@ -58,7 +58,19 @@ object WidgetRenderer {
         val m = l - c / 2
         return Color.rgb(((r1 + m) * 255).roundToInt(), ((g1 + m) * 255).roundToInt(), ((b1 + m) * 255).roundToInt())
     }
-    fun socColor(soc: Int?): Int = hsl((soc ?: 0).coerceIn(0, 100) * 1.2f, .85f, .56f)
+
+    /**
+     * Colori della carica per fascia, come MF.batteriaSvg del sito (sezione Auto): rosso fino al 20%, arancione fino al 50%,
+     * giallo fino all'80%, verde oltre. Restituisce [scuro, chiaro, tinta].
+     */
+    fun batColori(soc: Int?): IntArray {
+        val p = (soc ?: 0).coerceIn(0, 100)
+        val h = when { p <= 20 -> 356f; p <= 50 -> 28f; p <= 80 -> 50f; else -> 112f }
+        val s = when { p <= 20 -> .82f; p <= 80 -> .95f; else -> .70f }
+        return intArrayOf(hsl(h, s, .42f), hsl(h, s, .58f), hsl(h, s, .56f))
+    }
+    /** Colore della percentuale (con il suo alone), lo stesso della batteria */
+    fun socColor(soc: Int?): Int = batColori(soc)[2]
 
     internal fun fondo(c: Canvas, w: Float, h: Float, r: Float) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -70,58 +82,82 @@ object WidgetRenderer {
         c.drawRoundRect(RectF(1f, 1f, w - 1f, h - 1f), r, r, b)
     }
 
-    /** Batteria: involucro bianco arrotondato, quattro segmenti inclinati, segno del limite, fulmine. Geometria su 200 x 100. */
+    /**
+     * Batteria come sul sito (MF.batteriaSvg): involucro bianco arrotondato (rosso fino al 20%), polo attaccato,
+     * dieci tacche dritte da 10% ritagliate sulla forma dell'involucro, colore per fascia con alone, fulmine acceso in ricarica.
+     * Geometria su 200 x 100, come il viewBox del sito; il limite di carica si scrive sotto, nella didascalia.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun batteria(c: Canvas, x: Float, y: Float, w: Float, soc: Int?, limite: Int?, inCarica: Boolean) {
         val s = w / 200f
         fun r(l: Float, t: Float, rr: Float, b: Float) = RectF(x + l * s, y + t * s, x + rr * s, y + b * s)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val pct = (soc ?: 0).coerceIn(0, 100)
-        val h = pct * 1.2f
-        p.style = Paint.Style.FILL; p.color = Color.argb(185, 5, 8, 14)
+        val col = batColori(soc)
+        // involucro
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.style = Paint.Style.FILL; p.color = Color.argb(184, 5, 8, 14)
         c.drawRoundRect(r(8f, 16f, 164f, 84f), 20 * s, 20 * s, p)
         p.style = Paint.Style.STROKE; p.strokeWidth = 5 * s; p.color = if (pct <= 20) DANGER else Color.rgb(233, 238, 243)
-        p.setShadowLayer(6 * s, 0f, 0f, Color.argb(90, 233, 238, 243))
+        p.setShadowLayer(6 * s, 0f, 0f, Color.argb(64, 233, 238, 243))
         c.drawRoundRect(r(8f, 16f, 164f, 84f), 20 * s, 20 * s, p)
-        p.clearShadowLayer(); p.style = Paint.Style.FILL; p.color = Color.rgb(215, 221, 228)
-        c.drawRoundRect(r(167f, 37f, 181f, 63f), 6 * s, 6 * s, p)
-        val x0 = 22f; val y0 = 27f; val hh = 46f; val ww = 24f; val sl = 6f; val gap = 7f
-        for (i in 0 until 4) {
-            val sx = x0 + i * (ww + gap)
-            val path = Path().apply {
-                moveTo(x + (sx + sl) * s, y + y0 * s); lineTo(x + (sx + ww + sl) * s, y + y0 * s)
-                lineTo(x + (sx + ww) * s, y + (y0 + hh) * s); lineTo(x + sx * s, y + (y0 + hh) * s); close()
-            }
-            val slot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(14, 255, 255, 255) }
-            c.drawPath(path, slot)
-            val lv = ((pct - i * 25) / 25f).coerceIn(0f, 1f)
-            if (lv > 0f) {
-                val c1 = hsl(h, .80f, .30f + i * .09f); val c2 = hsl(h, .85f, .40f + i * .09f)
-                val seg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    shader = LinearGradient(x + sx * s, y + (y0 + hh) * s, x + (sx + ww + sl) * s, y + y0 * s, c1, c2, Shader.TileMode.CLAMP)
-                    setShadowLayer(5 * s, 0f, 0f, c2)
-                }
-                c.save()
-                c.clipRect(x + (sx - 2) * s, y + (y0 - 2) * s, x + (sx - 2 + (ww + sl + 4) * lv) * s, y + (y0 + hh + 2) * s)
-                c.drawPath(path, seg)
-                c.restore()
-            }
+        // polo positivo attaccato all'involucro, stondato solo sul lato esterno
+        val cap = Path().apply {
+            moveTo(x + 166 * s, y + 37 * s); lineTo(x + 174 * s, y + 37 * s)
+            quadTo(x + 178 * s, y + 37 * s, x + 178 * s, y + 41 * s); lineTo(x + 178 * s, y + 59 * s)
+            quadTo(x + 178 * s, y + 63 * s, x + 174 * s, y + 63 * s); lineTo(x + 166 * s, y + 63 * s); close()
         }
-        if (limite != null) {
-            val lx = x + (x0 + (4 * (ww + gap) - gap + sl) * limite / 100f) * s
-            val tri = Path().apply { moveTo(lx - 5 * s, y + 6 * s); lineTo(lx + 5 * s, y + 6 * s); lineTo(lx, y + 13 * s); close() }
-            c.drawPath(tri, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(205, 233, 238, 243) })
+        c.drawPath(cap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(215, 221, 228) })
+        // dieci tacche (10% ciascuna): piena se la carica arriva almeno a metà della tacca, la prima accesa se c'è carica
+        val x0 = 14f; val y0 = 22f; val hh = 56f; val g = 3f; val ww = (144f - 9 * g) / 10f
+        c.save()
+        c.clipPath(Path().apply { addRoundRect(r(x0, y0, x0 + 144f, y0 + hh), 14 * s, 14 * s, Path.Direction.CW) })
+        val slot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(9, 255, 255, 255) }
+        val slotB = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * s; strokeJoin = Paint.Join.ROUND; color = Color.argb(18, 255, 255, 255) }
+        val seg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, y + (y0 + hh) * s, 0f, y + y0 * s, col[0], col[1], Shader.TileMode.CLAMP)
+            setShadowLayer(2.4f * s, 0f, 0f, col[1])
         }
+        val segB = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1 * s; strokeJoin = Paint.Join.ROUND; color = col[1] }
+        for (i in 0 until 10) {
+            val sx = x0 + i * (ww + g)
+            val rr = r(sx, y0, sx + ww, y0 + hh)
+            c.drawRoundRect(rr, 1.5f * s, 1.5f * s, slot); c.drawRoundRect(rr, 1.5f * s, 1.5f * s, slotB)
+            if (pct >= i * 10 + 5 || (i == 0 && pct > 0)) { c.drawRoundRect(rr, 1.5f * s, 1.5f * s, seg); c.drawRoundRect(rr, 1.5f * s, 1.5f * s, segB) }
+        }
+        c.restore()
+        // fulmine
         val bolt = Path().apply {
             moveTo(x + 150 * s, y + 29 * s); lineTo(x + 134 * s, y + 52 * s); lineTo(x + 144 * s, y + 52 * s)
             lineTo(x + 139 * s, y + 72 * s); lineTo(x + 156 * s, y + 47 * s); lineTo(x + 146 * s, y + 47 * s); close()
         }
         val bp = Paint(Paint.ANTI_ALIAS_FLAG)
-        if (inCarica) { bp.color = hsl(h, .9f, .62f); bp.setShadowLayer(7 * s, 0f, 0f, bp.color) } else bp.color = Color.argb(20, 255, 255, 255)
+        if (inCarica) { bp.color = col[1]; bp.setShadowLayer(2.4f * s, 0f, 0f, col[1]) } else bp.color = Color.argb(18, 255, 255, 255)
         c.drawPath(bolt, bp)
     }
 
-    internal fun testo(c: Canvas, t: String, x: Float, y: Float, size: Float, color: Int, tf: Typeface, align: Paint.Align = Paint.Align.LEFT, glow: Int? = null, spacing: Float = 0f) {
+    /** Didascalia sotto la percentuale, come sul sito: "in carica · limite 80%", "limite 80%" o "batteria" */
+    fun didascalia(inCarica: Boolean, limite: Int?): String =
+        ((if (inCarica) "in carica · " else "") + (if (limite != null) "limite $limite%" else "batteria")).uppercase()
+
+    /**
+     * Blocco batteria come nella sezione Auto del sito: batteria, sotto la percentuale grande e luminosa centrata
+     * e la didascalia piccola in maiuscolo. (cx = centro, y = alto della batteria, w = larghezza). Restituisce la y del fondo.
+     */
+    fun bloccoBatteria(ctx: Context, c: Canvas, cx: Float, y: Float, w: Float, soc: Int?, limite: Int?, inCarica: Boolean, nota: String): Float {
+        batteria(c, cx - w * .465f, y, w, soc, limite, inCarica)
+        val col = socColor(soc)
+        val big = w * .25f
+        val yp = y + w * .43f + big * .92f
+        testo(c, (soc?.toString() ?: "—") + "%", cx, yp, big, col, font(ctx, true), Paint.Align.CENTER, glow = col)
+        val sm = w * .068f
+        testo(c, nota, cx, yp + sm * 1.8f, sm, DIM, font(ctx, false), Paint.Align.CENTER, spacing = .1f)
+        return yp + sm * 2.1f
+    }
+
+    /** Scrive un testo; con maxW > 0 lo rimpicciolisce quanto basta per stare in quella larghezza */
+    internal fun testo(c: Canvas, t: String, x: Float, y: Float, size: Float, color: Int, tf: Typeface, align: Paint.Align = Paint.Align.LEFT, glow: Int? = null, spacing: Float = 0f, maxW: Float = 0f) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; this.color = color; typeface = tf; textAlign = align; letterSpacing = spacing }
+        if (maxW > 0f) { val m = p.measureText(t); if (m > maxW) p.textSize = size * maxW / m }
         if (glow != null) p.setShadowLayer(size * .35f, 0f, 0f, glow)
         c.drawText(t, x, y, p)
     }
@@ -198,18 +234,19 @@ object WidgetRenderer {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(bmp)
         fondo(c, w.toFloat(), h.toFloat(), min(w, h) * .14f)
         val bold = font(ctx, true); val reg = font(ctx, false)
-        val col = socColor(s.soc)
         val pad = min(w, h) * .09f
-        val bw = min(w * .36f, h * 1.2f)
-        batteria(c, pad * .7f, h * .5f - bw * .25f, bw, s.soc, s.limite, s.inCarica)
-        val tx = pad * .7f + bw + w * .035f
-        val lk = min(h * .34f, w * .11f)
-        val big = min(h * .50f, (w - tx - lk - pad) * .48f)
-        testo(c, stato(s).uppercase(), tx, h * .5f - big * .72f, big * .30f, if (s.inCarica) TEAL else DIM, reg, spacing = .06f)
-        testo(c, (s.soc?.toString() ?: "—") + "%", tx, h * .5f + big * .32f, big, col, bold, glow = col)
-        testo(c, s.autonomiaKm?.let { "$it km" } ?: "", tx, h * .5f + big * .32f + big * .52f, big * .40f, TEXT, reg)
-        lucchetto(c, w - pad - lk * .5f, h * .5f - lk * .2f, lk, s.bloccata)
-        testo(c, ora(s.ts), w - pad * .8f, h - h * .09f, min(h * .11f, w * .045f), ORA, reg, Paint.Align.RIGHT)
+        // a sinistra la batteria come nella sezione Auto del sito (percentuale centrata sotto e didascalia)
+        val bw = min(w * .34f, h * .92f)
+        val bcx = pad * .7f + bw * .465f
+        bloccoBatteria(ctx, c, bcx, (h - bw * .86f) / 2f, bw, s.soc, s.limite, s.inCarica, didascalia(s.inCarica, s.limite))
+        // a destra: stato, autonomia, lucchetto e ora
+        val tx = pad * .7f + bw + w * .06f
+        val lk = min(h * .30f, w * .10f)
+        val tw = w - tx - lk - pad * 1.6f
+        testo(c, stato(s).uppercase(), tx, h * .36f, h * .075f, if (s.inCarica) TEAL else DIM, reg, spacing = .08f, maxW = tw)
+        testo(c, s.autonomiaKm?.let { "$it km" } ?: "—", tx, h * .60f, h * .19f, TEXT, bold, maxW = tw)
+        lucchetto(c, w - pad - lk * .5f, h * .45f, lk, s.bloccata)
+        testo(c, ora(s.ts), w - pad * .8f, h - h * .09f, min(h * .075f, w * .032f), ORA, reg, Paint.Align.RIGHT)
         cornice(c, w.toFloat(), h.toFloat(), min(w, h) * .14f)
         return bmp
     }
@@ -223,7 +260,6 @@ object WidgetRenderer {
         val rad = mn * .09f
         c.drawRoundRect(RectF(0f, 0f, wf, hf), rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
         val bold = font(ctx, true); val reg = font(ctx, false)
-        val col = socColor(s.soc)
         val pad = mn * .095f
         val sz = mn * .048f
         var hubA: Pair<Float, Float>? = null; var hubP: Pair<Float, Float>? = null
@@ -248,13 +284,13 @@ object WidgetRenderer {
 
         val top = pad * .75f
         // a sinistra, allineate al bordo: batteria, percentuale, autonomia, stato
+        // come nella sezione Auto del sito: batteria, percentuale centrata sotto e didascalia, poi autonomia e stato
         val bw = mn * .30f
-        batteria(c, pad - bw * .04f, top, bw, s.soc, s.limite, s.inCarica)
-        val big = mn * .13f
-        val yp = top + bw * .42f + big * .95f
-        testo(c, (s.soc?.toString() ?: "—") + "%", pad, yp, big, col, bold, glow = col)
-        testo(c, s.autonomiaKm?.let { "$it km" } ?: "", pad, yp + sz * 1.45f, sz * 1.3f, TEXT, bold)
-        testo(c, stato(s).uppercase(), pad, yp + sz * 2.55f, sz * .85f, if (s.inCarica) TEAL else DIM, reg, spacing = .06f)
+        val bcx = pad + bw * .465f
+        val yb = bloccoBatteria(ctx, c, bcx, top, bw, s.soc, s.limite, s.inCarica, didascalia(s.inCarica, s.limite))
+        testo(c, s.autonomiaKm?.let { "$it km" } ?: "", bcx, yb + sz * 1.25f, sz * 1.1f, TEXT, bold, Paint.Align.CENTER)
+        if (!s.inCarica) testo(c, stato(s).uppercase(), bcx, yb + sz * 2.2f, sz * .58f, DIM, reg, Paint.Align.CENTER, spacing = .08f)
+        else s.potenzaKw?.let { testo(c, f1(it) + " kW", bcx, yb + sz * 2.25f, sz * .75f, TEAL, reg, Paint.Align.CENTER, spacing = .06f) }
 
         // a destra, allineate al bordo: Tesla, lucchetto, chiusura, temperature, ora
         val rx = wf - pad
@@ -268,11 +304,11 @@ object WidgetRenderer {
             when (s.bloccata) { false -> DANGER; else -> ICE }, bold, Paint.Align.RIGHT, spacing = .12f)
         val tt = listOfNotNull(s.tempInt?.let { "Int. " + f1(it) + "°" }, s.tempEst?.let { "Est. " + f1(it) + "°" }).joinToString("  ")
         if (tt.isNotEmpty()) {
-            testo(c, tt, rx, yy + sz * 1.25f, sz, TEXT, reg, Paint.Align.RIGHT)
-            val tw = Paint().apply { textSize = sz; typeface = reg }.measureText(tt)
+            testo(c, tt, rx, yy + sz * 1.25f, sz * .82f, TEXT, reg, Paint.Align.RIGHT)
+            val tw = Paint().apply { textSize = sz * .82f; typeface = reg }.measureText(tt)
             termometro(c, rx - tw - sz * .55f, yy + sz * 1.25f - sz * .38f, sz * 1.05f)
         }
-        testo(c, ora(s.ts), rx, yy + sz * 2.4f, sz * .9f, ORA, reg, Paint.Align.RIGHT)
+        testo(c, ora(s.ts), rx, yy + sz * 2.3f, sz * .7f, ORA, reg, Paint.Align.RIGHT)
 
         // in fondo, staccate dall'immagine: pressioni delle gomme
         val by = hf - pad * .9f
@@ -280,11 +316,11 @@ object WidgetRenderer {
         fun warn(a: Double?, b: Double?) = (a != null && a < 2.6) || (b != null && b < 2.6)
         fun valTxt(a: Double?, b: Double?) = if (a == null && b == null) "non disponibili" else f1(a) + " · " + f1(b) + " bar"
         fun gomme(x: Float, al: Paint.Align, titolo: String, a: Double?, b: Double?) {
-            testo(c, titolo, x, by - sz * 1.45f, sz * .75f, Color.argb(200, 201, 232, 249), reg, al, spacing = .12f)
+            testo(c, titolo, x, by - sz * 1.45f, sz * .56f, Color.argb(200, 201, 232, 249), reg, al, spacing = .1f)
             // stanghetta dal pneumatico all'etichetta
             val hub = if (al == Paint.Align.LEFT) hubA else hubP
             if (hub != null) {
-                val tw = Paint().apply { textSize = sz * .75f; typeface = reg; letterSpacing = .12f }.measureText(titolo)
+                val tw = Paint().apply { textSize = sz * .56f; typeface = reg; letterSpacing = .1f }.measureText(titolo)
                 // dalla ruota in diagonale fino alla riga sopra l'etichetta, poi in orizzontale lungo tutto il titolo
                 val ky = by - sz * 2.3f
                 val pts = if (al == Paint.Align.LEFT) {
@@ -296,7 +332,7 @@ object WidgetRenderer {
                 stanghetta(c, pts, sz, warn(a, b))
             }
             val nd = a == null && b == null
-            testo(c, valTxt(a, b), x, by, if (nd) sz * .9f else sz * 1.2f, if (nd) DIM else if (warn(a, b)) Color.rgb(255, 154, 163) else Color.WHITE, if (nd) reg else bold, al)
+            testo(c, valTxt(a, b), x, by, if (nd) sz * .75f else sz * 1.05f, if (nd) DIM else if (warn(a, b)) Color.rgb(255, 154, 163) else Color.WHITE, if (nd) reg else bold, al)
         }
         // pressioni di una lettura precedente (auto ferma): la data accanto al titolo
         val gd = s.gommeTs?.let { " · " + SimpleDateFormat("dd/MM", Locale.ITALIAN).format(Date(it)) } ?: ""
@@ -372,7 +408,7 @@ object WidgetRenderer {
         val labH = h * .24f
         val isz = min(w * .42f, (h - labH) * .52f)
         icona(c, tipo, w / 2f, m + (h - 2 * m - labH) * .55f, isz, if (stato == 0) Color.rgb(233, 238, 243) else col, stato != 0)
-        testo(c, etichetta.uppercase(), w / 2f, h - m - labH * .38f, min(labH * .62f, w * .13f), if (stato == 0) DIM else col, font(ctx, false), Paint.Align.CENTER, spacing = .06f)
+        testo(c, etichetta.uppercase(), w / 2f, h - m - labH * .38f, min(labH * .62f, w * .13f), if (stato == 0) DIM else col, font(ctx, false), Paint.Align.CENTER, spacing = .06f, maxW = w - m * 4)
         return bmp
     }
 

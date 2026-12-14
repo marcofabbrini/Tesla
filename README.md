@@ -115,8 +115,13 @@ app/src/main/java/com/marcofabbrini/teslachargecost/
 
 Due widget leggono lo stato della Tesla da marcofabbrini.com (dati inviati da Home Assistant):
 
-- **Tesla · Batteria** (3×1): batteria a segmenti rosso→verde, percentuale, autonomia, stato della ricarica.
+- **Tesla · Batteria** (3×1): batteria con percentuale e limite sotto, autonomia, stato della ricarica, chiusura.
 - **Tesla · Stato auto** (4×4): batteria a sinistra; Tesla, chiusura, temperature e ora a destra; auto al centro; pressioni delle gomme in fondo.
+
+La grafica segue la sezione Auto di marcofabbrini.com (`MF.batteriaSvg`): batteria con involucro bianco (rosso sotto il 20%),
+dieci tacche da 10% colorate per fascia (rosso fino al 20%, arancione fino al 50%, giallo fino all'80%, verde oltre), fulmine acceso
+in ricarica, percentuale luminosa centrata sotto e didascalia in maiuscolo («limite 80%», «in carica · limite 80%»).
+Font: Encode Sans Expanded, come sul sito. La stessa batteria si usa nei widget del fotovoltaico.
 
 Collegamento: sul sito apri *Auto › Tesla › Tecnica › Collegamento › Chiave per l'app Android*, poi incolla la chiave in
 *Impostazioni › Widget* nell'app. I widget si aggiornano da soli ogni 5 minuti (a schermo acceso) e quando li tocchi; in Impostazioni › Widget conviene togliere l'app dal risparmio batteria.
