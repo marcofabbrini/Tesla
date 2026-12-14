@@ -70,11 +70,11 @@ object FvRenderer {
         val lista = s.impianti.take(2)
         val pad = min(wf, hf) * .10f
         val colW = (wf - pad * 2) / lista.size
-        val nameSz = hf * .14f; val socSz = hf * .34f; val pvSz = hf * .15f
+        val nameSz = hf * .11f; val socSz = hf * .27f; val pvSz = hf * .12f
         for ((i, imp) in lista.withIndex()) {
             val x0 = pad + i * colW + (if (i > 0) pad * .45f else 0f)
             val yN = pad * .9f + nameSz
-            WidgetRenderer.testo(c, imp.nome.uppercase(), x0, yN, nameSz, WidgetRenderer.DIM, reg, spacing = .08f)
+            WidgetRenderer.testo(c, imp.nome.uppercase(), x0, yN, nameSz, WidgetRenderer.DIM, reg, spacing = .08f, maxW = colW - pad)
             val col = WidgetRenderer.socColor(imp.soc?.roundToInt())
             val ySoc = yN + socSz * 1.05f
             WidgetRenderer.testo(c, (imp.soc?.roundToInt()?.toString() ?: "—") + "%", x0, ySoc, socSz, col, bold, glow = col)
@@ -87,7 +87,7 @@ object FvRenderer {
                 c.drawLine(lx, pad * .9f, lx, hf - pad * 1.1f, ln)
             }
         }
-        WidgetRenderer.testo(c, aggiornato(s), wf - pad * .8f, hf - hf * .07f, min(hf * .09f, wf * .04f), if (s.online) WidgetRenderer.ORA else WidgetRenderer.DANGER, reg, Paint.Align.RIGHT)
+        WidgetRenderer.testo(c, aggiornato(s), wf - pad * .8f, hf - hf * .07f, min(hf * .075f, wf * .032f), if (s.online) WidgetRenderer.ORA else WidgetRenderer.DANGER, reg, Paint.Align.RIGHT)
         WidgetRenderer.cornice(c, wf, hf, min(wf, hf) * .14f)
         return bmp
     }
@@ -127,17 +127,16 @@ object FvRenderer {
             // blocco centrale: batteria a sinistra, flussi a destra
             val midTop = py + ph * .24f; val midH = ph * .40f
             val leftW = iw * .44f
-            val bw = min(leftW * .9f, midH * 1.1f)
+            // batteria come nella sezione Auto del sito: percentuale centrata sotto e didascalia
+            val bw = min(leftW * .85f, midH * 1.35f)
             val soc = imp.soc?.roundToInt()
-            val carica = (imp.battKw ?: 0.0) > 0.02
-            WidgetRenderer.batteria(c, ix - bw * .03f, midTop, bw, soc, null, carica)
-            val col = WidgetRenderer.socColor(soc)
-            val socSz = midH * .40f
-            WidgetRenderer.testo(c, (soc?.toString() ?: "—") + "%", ix, midTop + bw * .46f + socSz * .95f, socSz, col, bold, glow = col)
+            val bk0 = imp.battKw ?: 0.0
+            val nota = when { bk0 > 0.02 -> "IN CARICA"; bk0 < -0.02 -> "IN SCARICA"; else -> "BATTERIA" }
+            WidgetRenderer.bloccoBatteria(ctx, c, ix + bw * .465f, midTop - ph * .02f, bw, soc, null, bk0 > 0.02, nota)
 
             val rx0 = ix + leftW + iw * .04f
             val rowH = midH / 4f
-            val rs = ph * .075f
+            val rs = ph * .068f
             fun riga(k: Int, etichetta: String, valore: String, colore: Int) {
                 val y = midTop + rowH * k + rowH * .72f
                 c.drawCircle(rx0 + rs * .3f, y - rs * .32f, rs * .26f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colore; setShadowLayer(rs * .3f, 0f, 0f, colore) })
@@ -239,21 +238,21 @@ object FvRenderer {
         val bold = WidgetRenderer.font(ctx, true); val reg = WidgetRenderer.font(ctx, false)
         edificio(c, wf * .065f + hf * .12f, hf * .52f, hf * .66f, impId)
         val nx = wf * .04f + hf * .62f
-        WidgetRenderer.testo(c, nomeDi(impId), nx, hf * .46f, hf * .19f, WidgetRenderer.TEXT, bold, spacing = .05f)
-        WidgetRenderer.testo(c, "OGGI " + n1(imp.oggiPv) + " kWh", nx, hf * .76f, hf * .16f, SOLE, reg, spacing = .03f)
+        WidgetRenderer.testo(c, nomeDi(impId), nx, hf * .46f, hf * .15f, WidgetRenderer.TEXT, bold, spacing = .04f, maxW = wf * .44f - nx)
+        WidgetRenderer.testo(c, "OGGI " + n1(imp.oggiPv) + " kWh", nx, hf * .76f, hf * .12f, SOLE, reg, spacing = .03f, maxW = wf * .44f - nx)
 
         val soc = imp.soc?.roundToInt()
         val col = WidgetRenderer.socColor(soc)
         val sx = wf * .475f
-        WidgetRenderer.testo(c, (soc?.toString() ?: "—") + "%", sx, hf * .60f, hf * .33f, col, bold, glow = col)
+        WidgetRenderer.testo(c, (soc?.toString() ?: "—") + "%", sx, hf * .60f, hf * .28f, col, bold, glow = col, maxW = wf * .17f)
         val bx0 = sx; val bw = wf * .13f; val by = hf * .75f; val bhh = hf * .07f
         c.drawRoundRect(RectF(bx0, by, bx0 + bw, by + bhh), bhh / 2, bhh / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(40, 255, 255, 255) })
         if (soc != null && soc > 0) c.drawRoundRect(RectF(bx0, by, bx0 + bw * soc / 100f, by + bhh), bhh / 2, bhh / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; setShadowLayer(bhh, 0f, 0f, col) })
 
         val rete = imp.reteKw
         fun colonna(cx: Float, etichetta: String, valore: String, colore: Int) {
-            WidgetRenderer.testo(c, valore, cx, hf * .58f, hf * .25f, WidgetRenderer.TEXT, bold, Paint.Align.CENTER)
-            WidgetRenderer.testo(c, etichetta, cx, hf * .84f, hf * .15f, colore, reg, Paint.Align.CENTER, spacing = .06f)
+            WidgetRenderer.testo(c, valore, cx, hf * .58f, hf * .19f, WidgetRenderer.TEXT, bold, Paint.Align.CENTER, maxW = wf * .095f)
+            WidgetRenderer.testo(c, etichetta, cx, hf * .84f, hf * .11f, colore, reg, Paint.Align.CENTER, spacing = .04f, maxW = wf * .095f)
         }
         colonna(wf * .72f, "SOLE", n1(imp.pvKw), SOLE)
         colonna(wf * .825f, "CASA", n1(imp.casaKw), CASA)
