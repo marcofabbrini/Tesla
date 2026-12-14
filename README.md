@@ -96,6 +96,11 @@ La chiave di firma va impostata una volta nei secret del repository (Settings, S
 L'alias della chiave è `teslachargecost` e sta nel workflow. Conserva una copia della chiave: senza,
 i nuovi APK non potranno aggiornare quelli già installati.
 
+**Controllo degli aggiornamenti**: ogni volta che l'app si apre o torna in primo piano legge la Release `latest`
+(build nel titolo, «ultima build N») e, se è più nuova di quella installata, propone *Aggiorna*: scarica l'APK e avvia
+l'installazione di Android (la prima volta chiede il permesso di installare app). Con *Più tardi* la stessa build
+non viene riproposta finché l'app resta aperta.
+
 ## Struttura
 
 ```

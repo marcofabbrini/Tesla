@@ -8,7 +8,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,14 +16,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.marcofabbrini.teslachargecost.data.AppUpdate
 import com.marcofabbrini.teslachargecost.data.Aggiornamento
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** All'apertura dell'app controlla se su GitHub c'è una build più nuova e propone di scaricarla e installarla */
+/**
+ * Ogni volta che l'app si apre (anche quando torna in primo piano) controlla se su GitHub c'è una build più nuova
+ * e propone di scaricarla e installarla. Dopo "Più tardi" la stessa build non viene riproposta finché l'app resta aperta.
+ */
 @Composable
 fun AggiornamentoDialog() {
     val ctx = LocalContext.current
@@ -32,12 +38,29 @@ fun AggiornamentoDialog() {
     var progresso by remember { mutableStateOf(-1) }
     var messaggio by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { agg = withContext(Dispatchers.IO) { AppUpdate.controlla(ctx) } }
+    var rimandata by remember { mutableStateOf(-1L) }
+    var controllo by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, ev ->
+            if (ev == Lifecycle.Event.ON_START && agg == null && progresso < 0 && !controllo) {
+                controllo = true
+                scope.launch {
+                    val nuovo = withContext(Dispatchers.IO) { AppUpdate.controlla(ctx) }
+                    controllo = false
+                    if (nuovo != null && nuovo.build != rimandata) agg = nuovo
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     val a = agg ?: return
     val inCorso = progresso >= 0
     AlertDialog(
-        onDismissRequest = { if (!inCorso) agg = null },
+        onDismissRequest = { if (!inCorso) { rimandata = a.build; agg = null } },
         title = { Text("Aggiornamento disponibile") },
         text = {
             Column {
@@ -67,6 +90,6 @@ fun AggiornamentoDialog() {
                 }
             }) { Text("Aggiorna") }
         },
-        dismissButton = { TextButton(enabled = !inCorso, onClick = { agg = null }) { Text("Più tardi") } },
+        dismissButton = { TextButton(enabled = !inCorso, onClick = { rimandata = a.build; agg = null }) { Text("Più tardi") } },
     )
 }
