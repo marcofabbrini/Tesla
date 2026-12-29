@@ -171,6 +171,17 @@ class TeslaStatusWidget : TeslaWidgetBase() {
     }
 }
 
+/** Costo dell'ultima ricarica (o di quella in corso), divisione rete/sole e totale del mese */
+class TeslaRicaricaWidget : TeslaWidgetBase() {
+    override val dimDefault = 320 to 180
+    override fun viste(ctx: Context, s: TeslaStato?, esito: String, wDp: Int, hDp: Int): RemoteViews {
+        val (w, h) = scala(px(ctx, wDp), px(ctx, hDp))
+        return RemoteViews(ctx.packageName, R.layout.widget_image).apply {
+            setImageViewBitmap(R.id.widget_img, RicaricaRenderer.disegna(ctx, s, esito, w, h))
+        }
+    }
+}
+
 /** Riceve la sveglia ogni 5 minuti, programma la successiva e chiede l'aggiornamento di tutti i widget. */
 class TeslaWidgetTimer : android.content.BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -182,7 +193,7 @@ class TeslaWidgetTimer : android.content.BroadcastReceiver() {
 
 object TeslaWidgetsAll {
     private val classi = listOf<Class<out AppWidgetProvider>>(
-        TeslaBatteryWidget::class.java, TeslaStatusWidget::class.java, FvSmallWidget::class.java, FvLargeWidget::class.java,
+        TeslaBatteryWidget::class.java, TeslaStatusWidget::class.java, TeslaRicaricaWidget::class.java, FvSmallWidget::class.java, FvLargeWidget::class.java,
         FvMgRigaWidget::class.java, FvMgCompattoWidget::class.java, Fv22RigaWidget::class.java, Fv22CompattoWidget::class.java,
     )
     fun attivi(ctx: Context): Boolean {
