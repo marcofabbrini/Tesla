@@ -16,5 +16,7 @@
     <string name="widget_fv_mg_compatto_desc">CASA M&amp;G compatto (2 x 1): batteria e produzione attuale</string>
     <string name="widget_fv_22_riga_desc">CASA 22 in una riga: batteria, solare, casa e rete</string>
     <string name="widget_fv_22_compatto_desc">CASA 22 compatto (2 x 1): batteria e produzione attuale</string>
+    <string name="widget_ricarica">Tesla · Costo ricarica</string>
+    <string name="widget_ricarica_desc">Costo dell\'ultima ricarica di casa: rete a prezzo di bolletta, sole e batteria a 0,047 €/kWh, totale del mese</string>
     <string name="widget_stato_desc">Auto, batteria, pressione delle gomme, chiusura e temperature</string>
 </resources>

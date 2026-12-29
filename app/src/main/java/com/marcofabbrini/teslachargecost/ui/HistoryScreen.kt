@@ -65,6 +65,8 @@ fun HistoryScreen(
                 }
             }
 
+            item { RicaricheCasaCard() }
+
             if (sorted.isEmpty()) {
                 item {
                     GlassCard {

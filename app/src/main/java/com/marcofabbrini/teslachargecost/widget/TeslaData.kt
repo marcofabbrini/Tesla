@@ -30,7 +30,39 @@ data class TeslaStato(
     val gommeTs: Long? = null,
     /** ultimo comando dai widget: cmd, stato (in_coda, inviato, ok, errore, nessuna_risposta), ts */
     val comando: Comando? = null,
+    /** ultima ricarica (anche in corso), le ultime 30 e il riepilogo del mese, calcolati dal sito */
+    val ricarica: Ricarica? = null,
+    val ricariche: List<Ricarica> = emptyList(),
+    val mese: MeseRicariche? = null,
 )
+
+/**
+ * Una ricarica come la calcola marcofabbrini.com: kWh alla presa divisi tra rete e sole/batteria di casa;
+ * costo = rete x tariffa (quota consumi dell'ultima bolletta) + sole x prezzoSole (valore dell'energia immessa, 0,047).
+ */
+data class Ricarica(
+    val id: Int,
+    val inizio: Long?,
+    val fine: Long?,
+    val minuti: Int,
+    val inCorso: Boolean,
+    val casa: Boolean,
+    val rapida: Boolean,
+    val socInizio: Int?,
+    val socFine: Int?,
+    val kwh: Double,
+    val kwhPresa: Double?,
+    val kwhRete: Double?,
+    val kwhSole: Double?,
+    val impianto: String,
+    val tariffa: Double?,
+    val prezzoSole: Double?,
+    val tariffaFonte: String,
+    val quotaFonte: String,
+    val costo: Double?,
+)
+
+data class MeseRicariche(val costo: Double, val kwh: Double, val kwhRete: Double, val kwhSole: Double, val n: Int)
 
 data class Comando(val cmd: String, val stato: String, val ts: Long?) {
     val inCorso get() = stato == "in_coda" || stato == "inviato"
@@ -122,6 +154,20 @@ object TeslaApi {
         }
     }
 
+    fun ricarica(o: JSONObject): Ricarica {
+        fun d(k: String): Double? = if (o.isNull(k)) null else o.optDouble(k).takeIf { !it.isNaN() }
+        fun i(k: String): Int? = if (o.isNull(k)) null else o.optInt(k)
+        fun t(k: String): Long? = if (o.isNull(k)) null else runCatching { Instant.parse(o.getString(k)).toEpochMilli() }.getOrNull()
+        return Ricarica(
+            id = o.optInt("id"), inizio = t("inizio"), fine = t("fine"), minuti = o.optInt("minuti"),
+            inCorso = o.optBoolean("in_corso"), casa = o.optBoolean("casa"), rapida = o.optBoolean("rapida"),
+            socInizio = i("soc_inizio"), socFine = i("soc_fine"), kwh = o.optDouble("kwh", 0.0),
+            kwhPresa = d("kwh_presa"), kwhRete = d("kwh_rete"), kwhSole = d("kwh_sole"), impianto = o.optString("impianto"),
+            tariffa = d("tariffa"), prezzoSole = d("prezzo_sole"), tariffaFonte = o.optString("tariffa_fonte"),
+            quotaFonte = o.optString("quota_fonte"), costo = d("costo"),
+        )
+    }
+
     fun parse(json: String?): TeslaStato? {
         if (json.isNullOrBlank()) return null
         return try {
@@ -144,6 +190,11 @@ object TeslaApi {
                 gommeTs = if (o.isNull("gomme_ts")) null else runCatching { Instant.parse(o.getString("gomme_ts")).toEpochMilli() }.getOrNull(),
                 comando = o.optJSONObject("comando")?.let { c ->
                     Comando(c.optString("cmd"), c.optString("stato"), runCatching { Instant.parse(c.getString("ts")).toEpochMilli() }.getOrNull())
+                },
+                ricarica = o.optJSONObject("ricarica")?.let { ricarica(it) },
+                ricariche = o.optJSONArray("ricariche")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { r -> ricarica(r) } } } ?: emptyList(),
+                mese = o.optJSONObject("mese")?.let { m ->
+                    MeseRicariche(m.optDouble("costo", 0.0), m.optDouble("kwh", 0.0), m.optDouble("kwh_rete", 0.0), m.optDouble("kwh_sole", 0.0), m.optInt("n", 0))
                 },
             )
         } catch (e: Exception) {

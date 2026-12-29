@@ -118,7 +118,7 @@ app/src/main/java/com/marcofabbrini/teslachargecost/
 
 ## Widget per la schermata Home
 
-Due widget leggono lo stato della Tesla da marcofabbrini.com (dati inviati da Home Assistant):
+Tre widget leggono lo stato della Tesla da marcofabbrini.com (dati inviati da Home Assistant):
 
 - **Tesla · Batteria** (3×1): batteria con percentuale e limite sotto, autonomia, stato della ricarica, chiusura.
 - **Tesla · Stato auto** (4×4): batteria a sinistra; Tesla, chiusura, temperature e ora a destra; auto al centro; pressioni delle gomme in fondo.
@@ -127,6 +127,12 @@ La grafica segue la sezione Auto di marcofabbrini.com (`MF.batteriaSvg`): batter
 dieci tacche da 10% colorate per fascia (rosso fino al 20%, arancione fino al 50%, giallo fino all'80%, verde oltre), fulmine acceso
 in ricarica, percentuale luminosa centrata sotto e didascalia in maiuscolo («limite 80%», «in carica · limite 80%»).
 Font: Encode Sans Expanded, come sul sito. La stessa batteria si usa nei widget del fotovoltaico.
+
+- **Tesla · Costo ricarica** (4×2, si può ridurre a 4×1): costo dell'ultima ricarica di casa, o di quella in corso («finora»), energia
+  alla presa divisa tra **rete** (a prezzo della «quota consumi» dell'ultima bolletta della luce) e **sole/batteria di casa**
+  (a 0,047 €/kWh, quanto pagherebbero quell'energia immessa in rete), con il totale del mese. Il calcolo lo fa il sito con i dati
+  che Home Assistant misura minuto per minuto (pacchetto `tesla_costo_ricarica.yaml` di marcofabbrini.com).
+  L'elenco delle ultime 30 ricariche è anche nella schermata **Storico** dell'app.
 
 Collegamento: sul sito apri *Auto › Tesla › Tecnica › Collegamento › Chiave per l'app Android*, poi incolla la chiave in
 *Impostazioni › Widget* nell'app. I widget si aggiornano da soli ogni 5 minuti (a schermo acceso) e quando li tocchi; in Impostazioni › Widget conviene togliere l'app dal risparmio batteria.

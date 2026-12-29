@@ -42,6 +42,13 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stato_info" />
         </receiver>
 
+        <receiver android:name=".widget.TeslaRicaricaWidget" android:exported="false" android:label="@string/widget_ricarica">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ricarica_info" />
+        </receiver>
+
         <receiver android:name=".widget.FvSmallWidget" android:exported="false" android:label="@string/widget_fv_piccolo">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
